@@ -16,7 +16,7 @@ dependencies:
     version: ~> 1.5.0
   avram:
     github: luckyframework/avram
-    version: ~> 1.4.0
+    version: ~> 1.5.0
   authentic:
     github: luckyframework/authentic
     version: ~> 1.0.2
@@ -34,6 +34,7 @@ dependencies:
     version: ~> 0.6.0
   pundit:
     github: stephendolan/pundit
+    version: ~> 0.10.0
   lucky_task:
     github: luckyframework/lucky_task
     version: ~> 0.3.0

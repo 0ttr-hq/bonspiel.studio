@@ -4,7 +4,10 @@ class BonspielPolicy < ApplicationPolicy(Bonspiel)
   end
 
   def show?
-    record.try &.owner_id == user.try &.id
+    u = user
+    r = record
+    return false if u.nil? || r.nil?
+    r.owner_id == u.id
   end
 
   def create?
@@ -12,10 +15,16 @@ class BonspielPolicy < ApplicationPolicy(Bonspiel)
   end
 
   def update?
-    record.try &.owner_id == user.try &.id
+    u = user
+    r = record
+    return false if u.nil? || r.nil?
+    r.owner_id == u.id
   end
 
   def delete?
-    record.try &.owner_id == user.try &.id
+    u = user
+    r = record
+    return false if u.nil? || r.nil?
+    r.owner_id == u.id
   end
 end

@@ -23,6 +23,8 @@ app = "bonspiel-0ttr"
     path = "/ping"
     protocol = "http"
     tls_skip_verify = false
+    [http_service.checks.headers]
+      X-Forwarded-Proto = "https"
 
 [[statics]]
   guest_path = "/app/public/css"

@@ -35,7 +35,7 @@
       <label>API Key</label>
       <input type="password" id="apiKey" placeholder="Your camera API key">
       <label>Game ID</label>
-      <input type="text" id="gameId" placeholder="Game UUID">
+      <input type="number" id="gameId" placeholder="Game ID (number)" min="1" step="1">
       <label>Capture Interval (seconds)</label>
       <input type="number" id="interval" value="15" min="5" max="60">
       <button id="startBtn" onclick="toggleCapture()">Start Capture</button>
@@ -127,7 +127,9 @@
           body: JSON.stringify({ game_id: gameId, image_data: imageData })
         });
         const data = await resp.json();
-        if (data.status === 'updated') {
+        if (!resp.ok) {
+          log('API error: ' + (data.message || data.error || resp.statusText), 'error');
+        } else if (data.status === 'updated') {
           log(`Scores updated: ${data.team_a_score} - ${data.team_b_score} (End ${data.current_end}${data.final ? ', FINAL' : ''})`, 'success');
           document.getElementById('lastUpdate').textContent = new Date().toLocaleTimeString();
         } else if (data.status === 'no_scores_detected') {

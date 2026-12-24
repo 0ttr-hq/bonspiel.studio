@@ -9,66 +9,87 @@ class Api::Camera::Score < ApiAction
 
   post "/api/camera/score" do
     api_key = ENV["CAMERA_API_KEY"]?
-    provided_key = context.request.headers["X-Camera-Key"]? || param_value("api_key")
+    provided_key = context.request.headers["X-Camera-Key"]? || param_from_body("api_key")
 
     if api_key.nil? || api_key.empty? || provided_key != api_key
       json({error: "Unauthorized"}, status: 401)
     else
-      game_id = param_value("game_id")
-      image_data = param_value("image_data")
+      game_id = param_from_body("game_id")
+      image_data = param_from_body("image_data")
 
       if game_id.nil? || image_data.nil?
         json({error: "Missing game_id or image_data"}, status: 400)
       else
-        game = GameQuery.find(game_id)
+        game = begin
+          GameQuery.find(game_id.to_i64)
+        rescue Avram::RecordNotFoundError
+          nil
+        rescue ArgumentError
+          nil
+        end
 
-        # Call Gemini Vision API to extract scores from the image
-        scores = extract_scores_from_image(image_data)
-
-        if scores
-          SaveGame.update!(game,
-            team_a_score: scores[:team_a_score],
-            team_b_score: scores[:team_b_score],
-            current_end: scores[:current_end],
-            final: scores[:final]
-          )
-
-          json({
-            status:       "updated",
-            game_id:      game.id,
-            team_a_score: scores[:team_a_score],
-            team_b_score: scores[:team_b_score],
-            current_end:  scores[:current_end],
-            final:        scores[:final],
-          })
+        if game.nil?
+          json({error: "Game not found or invalid game_id"}, status: 404)
         else
-          json({status: "no_scores_detected", game_id: game.id})
+          # Call Gemini Vision API to extract scores from the image
+          scores = extract_scores_from_image(image_data)
+
+          if scores
+            SaveGame.update!(game,
+              team_a_score: scores[:team_a_score],
+              team_b_score: scores[:team_b_score],
+              current_end: scores[:current_end],
+              final: scores[:final]
+            )
+
+            json({
+              status:       "updated",
+              game_id:      game.id,
+              team_a_score: scores[:team_a_score],
+              team_b_score: scores[:team_b_score],
+              current_end:  scores[:current_end],
+              final:        scores[:final],
+            })
+          else
+            json({status: "no_scores_detected", game_id: game.id})
+          end
         end
       end
     end
   end
 
-  private def param_value(key : String) : String?
-    params.get?(key) || json_param(key)
+  @cached_body : Hash(String, JSON::Any)? = nil
+
+  private def parsed_body : Hash(String, JSON::Any)
+    @cached_body ||= begin
+      body = context.request.body.try(&.gets_to_end)
+      if body && !body.empty?
+        JSON.parse(body).as_h? || {} of String => JSON::Any
+      else
+        {} of String => JSON::Any
+      end
+    rescue
+      {} of String => JSON::Any
+    end
   end
 
-  private def json_param(key : String) : String?
-    body = context.request.body.try(&.gets_to_end)
-    return nil if body.nil? || body.empty?
+  private def param_from_body(key : String) : String?
+    val = params.get?(key)
+    return val if val
 
-    JSON.parse(body).as_h?.try(&.[key]?).try do |val|
-      val.as_s? || val.as_i64?.try(&.to_s)
+    parsed_body[key]?.try do |v|
+      v.as_s? || v.as_i64?.try(&.to_s)
     end
-  rescue
-    nil
   end
 
   private def extract_scores_from_image(image_data : String) : NamedTuple(team_a_score: Int16, team_b_score: Int16, current_end: Int16, final: Bool)?
     api_key = ENV["GEMINI_API_KEY"]?
     return nil if api_key.nil?
 
+    model = ENV["GEMINI_MODEL"]? || "gemini-2.5-flash"
+
     # Build the Gemini API request
-    uri = URI.parse("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=#{api_key}")
+    uri = URI.parse("https://generativelanguage.googleapis.com/v1beta/models/#{model}:generateContent")
 
     prompt = <<-PROMPT
     Analyze this curling scoreboard image. Extract the following information:
@@ -84,7 +105,13 @@ class Api::Camera::Score < ApiAction
     PROMPT
 
     # Determine if image_data is a URL or base64
-    encoded_image = image_data.starts_with?("http") ? fetch_image_as_base64(image_data) : image_data
+    encoded_image = if image_data.starts_with?("http")
+      fetch_image_as_base64(image_data)
+    else
+      image_data
+    end
+
+    return nil if encoded_image.nil?
 
     body = {
       contents: [{
@@ -95,7 +122,10 @@ class Api::Camera::Score < ApiAction
       }],
     }
 
-    headers = HTTP::Headers{"Content-Type" => "application/json"}
+    headers = HTTP::Headers{
+      "Content-Type"  => "application/json",
+      "x-goog-api-key" => api_key,
+    }
     response = HTTP::Client.post(uri.to_s, headers: headers, body: body.to_json)
 
     if response.status_code == 200
@@ -123,8 +153,32 @@ class Api::Camera::Score < ApiAction
     nil
   end
 
-  private def fetch_image_as_base64(url : String) : String
+  ALLOWED_IMAGE_HOSTS = ["i.imgur.com", "imgur.com", "upload.wikimedia.org"]
+
+  private def fetch_image_as_base64(url : String) : String?
+    parsed = URI.parse(url)
+    # Only allow HTTPS to prevent SSRF against internal services
+    unless parsed.scheme == "https"
+      Log.warn { "Rejected non-HTTPS image URL: #{url}" }
+      return nil
+    end
+
+    host = parsed.host.to_s
+    # Block private/internal IPs and localhost
+    if host.empty? || host == "localhost" || host.starts_with?("127.") || host.starts_with?("10.") || host.starts_with?("192.168.") || host.starts_with?("172.") || host.includes?("169.254") || host == "0.0.0.0" || host == "[::1]"
+      Log.warn { "Rejected internal image URL: #{url}" }
+      return nil
+    end
+
     response = HTTP::Client.get(url)
-    Base64.strict_encode(response.body)
+    if response.status_code == 200 && response.body.bytesize < 10_000_000
+      Base64.strict_encode(response.body)
+    else
+      Log.warn { "Image fetch failed or too large: status=#{response.status_code} size=#{response.body.bytesize}" }
+      nil
+    end
+  rescue ex
+    Log.error { "Image fetch error: #{ex.message}" }
+    nil
   end
 end
