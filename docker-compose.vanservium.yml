@@ -1,0 +1,42 @@
+version: "3.8"
+
+services:
+  web:
+    image: bonspiel-studio:latest
+    container_name: bs-web
+    restart: unless-stopped
+    environment:
+      LUCKY_ENV: production
+      DATABASE_URL: postgres://postgres:${POSTGRES_PASSWORD}@bs-db:5432/bonspiel
+      SECRET_KEY_BASE: ${SECRET_KEY_BASE}
+      APP_DOMAIN: bonspiel.0ttr.com
+      PORT: "8080"
+      GOOGLE_ANALYTICS_ID: none
+      SEND_GRID_KEY: unused
+      CAMERA_API_KEY: ${CAMERA_API_KEY:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-2.5-flash}
+    networks:
+      - bs-net
+
+  db:
+    image: postgres:14-alpine
+    container_name: bs-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: bonspiel
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    networks:
+      - bs-net
+
+networks:
+  bs-net:
+    name: bs-net
+    external: true
+
+volumes:
+  postgres_data:
+    name: bonspiel_postgres_data
+    external: true
