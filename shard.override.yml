@@ -1,4 +1,0 @@
-dependencies:
-  avram:
-    github: robcole/avram
-    branch: add-bulk-upsert-to-lucky

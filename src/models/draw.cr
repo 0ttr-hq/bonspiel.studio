@@ -9,11 +9,19 @@ class Draw < BaseModel
   def games!
     return previous_def.sort_by(&.sheet) unless previous_def.empty?
 
-    SaveGame.upsert(
-      bonspiel!.sheets.times.map do |n|
-        {sheet: n.to_i16 + 1, draw_id: self.id}
-      end.to_a
-    )
+    bonspiel!.sheets.times.map do |n|
+      SaveGame.upsert!(
+        sheet: n.to_i16 + 1,
+        draw_id: self.id,
+        team_a_score: 0_i16,
+        team_b_score: 0_i16,
+        team_a_name: "Team A",
+        team_b_name: "Team B",
+        team_a_hammer: true,
+        current_end: 0_i16,
+        final: false
+      )
+    end.to_a
   end
 
   def to_s

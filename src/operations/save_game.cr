@@ -11,5 +11,5 @@ class SaveGame < Game::SaveOperation
     team_a_hammer,
     current_end,
     final
-  upsert_unique_on :sheet, :draw_id
+  upsert_lookup_columns :sheet, :draw_id
 end

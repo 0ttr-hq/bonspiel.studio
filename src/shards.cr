@@ -5,9 +5,8 @@ LuckyEnv.load?(".env")
 # Require your shards here
 require "avram"
 require "lucky"
+require "avram/lucky"
 require "carbon"
 require "authentic"
 require "pundit"
 require "jwt"
-require "raven"
-require "raven/integrations/lucky"
