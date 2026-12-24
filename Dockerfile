@@ -8,6 +8,7 @@ RUN shards install --without-development
 
 # Install the application Yarn dependencies, then compile production CSS/JS
 FROM node:alpine AS asset_build
+RUN npm install -g yarn
 WORKDIR /assets
 COPY . .
 RUN yarn install

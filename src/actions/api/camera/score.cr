@@ -163,10 +163,25 @@ class Api::Camera::Score < ApiAction
       return nil
     end
 
-    host = parsed.host.to_s
-    # Block private/internal IPs and localhost
-    if host.empty? || host == "localhost" || host.starts_with?("127.") || host.starts_with?("10.") || host.starts_with?("192.168.") || host.starts_with?("172.") || host.includes?("169.254") || host == "0.0.0.0" || host == "[::1]"
-      Log.warn { "Rejected internal image URL: #{url}" }
+    host = parsed.host.to_s.downcase.strip
+    # Enforce allowlist — only fetch images from known public hosts
+    unless ALLOWED_IMAGE_HOSTS.includes?(host)
+      Log.warn { "Rejected image URL from non-allowed host '#{host}': #{url}" }
+      return nil
+    end
+
+    # Resolve DNS and block private/loopback/link-local IPs to prevent DNS rebinding
+    begin
+      addrs = Socket::Addrinfo.resolve(host, "https", type: Socket::Type::STREAM)
+      addrs.each do |addr|
+        ip_str = addr.ip_address.to_s
+        if private_or_internal_ip?(ip_str)
+          Log.warn { "Rejected image URL: host '#{host}' resolves to private/internal IP #{ip_str}" }
+          return nil
+        end
+      end
+    rescue ex
+      Log.error { "DNS resolution failed for image host '#{host}': #{ex.message}" }
       return nil
     end
 
@@ -180,5 +195,40 @@ class Api::Camera::Score < ApiAction
   rescue ex
     Log.error { "Image fetch error: #{ex.message}" }
     nil
+  end
+
+  private def private_or_internal_ip?(ip_str : String) : Bool
+    # Normalize: strip brackets from IPv6
+    clean = ip_str.gsub(/[\[\]]/, "").downcase
+
+    # IPv4 private/loopback/link-local ranges
+    return true if clean.starts_with?("127.")
+    return true if clean.starts_with?("10.")
+    return true if clean.starts_with?("192.168.")
+    return true if clean.starts_with?("169.254.")
+    return true if clean == "0.0.0.0"
+    # 172.16.0.0/12
+    if clean.starts_with?("172.")
+      parts = clean.split(".")
+      if parts.size >= 2
+        second = parts[1].to_i rescue 0
+        return true if second >= 16 && second <= 31
+      end
+    end
+
+    # IPv6 loopback and private ranges
+    return true if clean == "::1"
+    return true if clean == "::0" || clean == "::"
+    return true if clean.starts_with?("fc") || clean.starts_with?("fd")   # ULA
+    return true if clean.starts_with?("fe80")                              # link-local
+    return true if clean.starts_with?("fdaa")                              # Fly.io internal
+
+    # IPv4-mapped IPv6 (::ffff:A.B.C.D)
+    if clean.starts_with?("::ffff:")
+      v4_part = clean.sub("::ffff:", "")
+      return private_or_internal_ip?(v4_part)
+    end
+
+    false
   end
 end
