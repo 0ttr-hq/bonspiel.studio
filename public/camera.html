@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Bonspiel Camera Scorer</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { font-family: system-ui, sans-serif; background: #1a1a2e; color: #e0e0e0; padding: 20px; }
+    h1 { text-align: center; margin-bottom: 20px; color: #00d4ff; }
+    .container { max-width: 800px; margin: 0 auto; }
+    .config { background: #16213e; padding: 20px; border-radius: 10px; margin-bottom: 20px; }
+    .config label { display: block; margin-bottom: 5px; font-size: 14px; color: #a0a0c0; }
+    .config input, .config select { width: 100%; padding: 10px; margin-bottom: 15px; background: #0f3460; border: 1px solid #334; color: #fff; border-radius: 5px; font-size: 16px; }
+    .config button { width: 100%; padding: 12px; background: #00d4ff; color: #000; border: none; border-radius: 5px; font-size: 16px; font-weight: bold; cursor: pointer; }
+    .config button:hover { background: #00b8d4; }
+    .config button.stop { background: #ff4757; color: #fff; }
+    video { width: 100%; border-radius: 10px; margin-bottom: 10px; }
+    canvas { display: none; }
+    .status { background: #16213e; padding: 15px; border-radius: 10px; margin-top: 10px; }
+    .status .last-update { color: #00d4ff; }
+    .log { max-height: 200px; overflow-y: auto; font-size: 13px; font-family: monospace; margin-top: 10px; padding: 10px; background: #0a0a1a; border-radius: 5px; }
+    .log .entry { padding: 2px 0; border-bottom: 1px solid #1a1a2e; }
+    .log .success { color: #2ed573; }
+    .log .error { color: #ff4757; }
+    .log .info { color: #a0a0c0; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>🥌 Bonspiel Camera Scorer</h1>
+    <div class="config">
+      <label>API Endpoint</label>
+      <input type="text" id="endpoint" placeholder="https://bonspiel.0ttr.com/api/camera/score">
+      <label>API Key</label>
+      <input type="password" id="apiKey" placeholder="Your camera API key">
+      <label>Game ID</label>
+      <input type="number" id="gameId" placeholder="Game ID (number)" min="1" step="1">
+      <label>Capture Interval (seconds)</label>
+      <input type="number" id="interval" value="15" min="5" max="60">
+      <button id="startBtn" onclick="toggleCapture()">Start Capture</button>
+    </div>
+    <video id="video" autoplay playsinline></video>
+    <canvas id="canvas"></canvas>
+    <div class="status">
+      <strong>Status:</strong> <span id="statusText">Idle</span><br>
+      <span class="last-update">Last update: <span id="lastUpdate">Never</span></span>
+      <div class="log" id="log"></div>
+    </div>
+  </div>
+  <script>
+    let capturing = false;
+    let intervalId = null;
+    let stream = null;
+
+    function log(msg, cls = 'info') {
+      const el = document.getElementById('log');
+      const entry = document.createElement('div');
+      entry.className = 'entry ' + cls;
+      entry.textContent = new Date().toLocaleTimeString() + ' — ' + msg;
+      el.prepend(entry);
+    }
+
+    async function toggleCapture() {
+      if (capturing) {
+        stopCapture();
+      } else {
+        await startCapture();
+      }
+    }
+
+    async function startCapture() {
+      const video = document.getElementById('video');
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({
+          video: { facingMode: 'environment', width: { ideal: 1280 }, height: { ideal: 720 } }
+        });
+        video.srcObject = stream;
+        capturing = true;
+        document.getElementById('startBtn').textContent = 'Stop Capture';
+        document.getElementById('startBtn').classList.add('stop');
+        document.getElementById('statusText').textContent = 'Capturing...';
+        log('Camera started', 'success');
+
+        const interval = parseInt(document.getElementById('interval').value) * 1000;
+        intervalId = setInterval(captureAndSend, interval);
+        // First capture after a brief delay for camera to warm up
+        setTimeout(captureAndSend, 2000);
+      } catch (err) {
+        log('Camera error: ' + err.message, 'error');
+      }
+    }
+
+    function stopCapture() {
+      capturing = false;
+      if (intervalId) clearInterval(intervalId);
+      if (stream) stream.getTracks().forEach(t => t.stop());
+      document.getElementById('startBtn').textContent = 'Start Capture';
+      document.getElementById('startBtn').classList.remove('stop');
+      document.getElementById('statusText').textContent = 'Stopped';
+      log('Capture stopped', 'info');
+    }
+
+    async function captureAndSend() {
+      if (!capturing) return;
+      const video = document.getElementById('video');
+      const canvas = document.getElementById('canvas');
+      canvas.width = video.videoWidth;
+      canvas.height = video.videoHeight;
+      canvas.getContext('2d').drawImage(video, 0, 0);
+      const imageData = canvas.toDataURL('image/jpeg', 0.8).split(',')[1];
+
+      const endpoint = document.getElementById('endpoint').value;
+      const apiKey = document.getElementById('apiKey').value;
+      const gameId = document.getElementById('gameId').value;
+
+      if (!endpoint || !apiKey || !gameId) {
+        log('Missing config fields', 'error');
+        return;
+      }
+
+      try {
+        log('Sending frame...', 'info');
+        const resp = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Camera-Key': apiKey },
+          body: JSON.stringify({ game_id: gameId, image_data: imageData })
+        });
+        const data = await resp.json();
+        if (!resp.ok) {
+          log('API error: ' + (data.message || data.error || resp.statusText), 'error');
+        } else if (data.status === 'updated') {
+          log(`Scores updated: ${data.team_a_score} - ${data.team_b_score} (End ${data.current_end}${data.final ? ', FINAL' : ''})`, 'success');
+          document.getElementById('lastUpdate').textContent = new Date().toLocaleTimeString();
+        } else if (data.status === 'no_scores_detected') {
+          log('No scores detected in frame', 'info');
+        } else if (data.error) {
+          log('API error: ' + data.error, 'error');
+        }
+      } catch (err) {
+        log('Network error: ' + err.message, 'error');
+      }
+    }
+
+    // Set default endpoint on load
+    document.getElementById('endpoint').value = window.location.origin + '/api/camera/score';
+  </script>
+</body>
+</html>

@@ -1,7 +1,12 @@
 class Draws::Show < BrowserAction
   get "/draws/:draw_id" do
-    # TODO only draws in my bonspiel
-    html ShowPage,
-      draw: DrawQuery.find(draw_id)
+    draw = DrawQuery.find(draw_id)
+    bonspiel = draw.bonspiel!
+
+    unless bonspiel.owner_id == current_user.id
+      raise Lucky::RouteNotFoundError.new(context)
+    end
+
+    html ShowPage, draw: draw
   end
 end

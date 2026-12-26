@@ -43,3 +43,5 @@ Lucky::LogHandler.configure do |settings|
     }
   end
 end
+
+Avram.initialize_logging

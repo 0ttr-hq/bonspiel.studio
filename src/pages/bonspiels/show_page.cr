@@ -77,7 +77,7 @@ class Bonspiels::ShowPage < MainLayout
   def render_draws
     h2 "Draws", class: "card-title"
     h3 "Create New Draw"
-    form_for Draws::Create.with bonspiel_id: bonspiel.id do
+    form_for Bonspiels::Draws::Create.with(bonspiel_id: bonspiel.id) do
       div class: "relative max-w-xs" do
         datetime_input(
           SaveDraw.new.start_at,

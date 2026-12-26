@@ -7,5 +7,5 @@ end
 
 Application.configure do |settings|
   settings.name = "Bonspiel Studio"
-  settings.support_email = Carbon::Address.new(settings.name, "no-reply@bonspiel.studio")
+  settings.support_email = Carbon::Address.new(settings.name, "no-reply@bonspiel.0ttr.com")
 end

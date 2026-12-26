@@ -1,21 +1,30 @@
 class BonspielPolicy < ApplicationPolicy(Bonspiel)
   def index?
-    true # TODO
+    true
   end
 
   def show?
-    record.try &.owner_id == user.try &.id
+    u = user
+    r = record
+    return false if u.nil? || r.nil?
+    r.owner_id == u.id
   end
 
   def create?
-    true # TODO
+    !user.nil?
   end
 
   def update?
-    true # TODO
+    u = user
+    r = record
+    return false if u.nil? || r.nil?
+    r.owner_id == u.id
   end
 
   def delete?
-    true # TODO
+    u = user
+    r = record
+    return false if u.nil? || r.nil?
+    r.owner_id == u.id
   end
 end
