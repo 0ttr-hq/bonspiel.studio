@@ -11,11 +11,7 @@ class SignInUser < Avram::Operation
     user = user_from_email
     validate_credentials(user)
 
-    if valid?
-      user
-    else
-      nil
-    end
+    user if valid?
   end
 
   # `validate_credentials` determines if a user can sign in.

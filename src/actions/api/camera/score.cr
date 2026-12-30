@@ -84,7 +84,7 @@ class Api::Camera::Score < ApiAction
 
   private def extract_scores_from_image(image_data : String) : NamedTuple(team_a_score: Int16, team_b_score: Int16, current_end: Int16, final: Bool)?
     api_key = ENV["GEMINI_API_KEY"]?
-    return nil if api_key.nil?
+    return if api_key.nil?
 
     model = ENV["GEMINI_MODEL"]? || "gemini-2.5-flash"
 
@@ -92,26 +92,26 @@ class Api::Camera::Score < ApiAction
     uri = URI.parse("https://generativelanguage.googleapis.com/v1beta/models/#{model}:generateContent")
 
     prompt = <<-PROMPT
-    Analyze this curling scoreboard image. Extract the following information:
-    - Team A score (the team listed first/on top/on left)
-    - Team B score (the team listed second/on bottom/on right)
-    - Current end number
-    - Whether the game is final/complete
+      Analyze this curling scoreboard image. Extract the following information:
+      - Team A score (the team listed first/on top/on left)
+      - Team B score (the team listed second/on bottom/on right)
+      - Current end number
+      - Whether the game is final/complete
 
-    Respond ONLY with JSON in this exact format, no other text:
-    {"team_a_score": 0, "team_b_score": 0, "current_end": 1, "final": false}
+      Respond ONLY with JSON in this exact format, no other text:
+      {"team_a_score": 0, "team_b_score": 0, "current_end": 1, "final": false}
 
-    If you cannot determine scores from the image, respond with: {"error": "cannot_detect"}
-    PROMPT
+      If you cannot determine scores from the image, respond with: {"error": "cannot_detect"}
+      PROMPT
 
     # Determine if image_data is a URL or base64
     encoded_image = if image_data.starts_with?("http")
-      fetch_image_as_base64(image_data)
-    else
-      image_data
-    end
+                      fetch_image_as_base64(image_data)
+                    else
+                      image_data
+                    end
 
-    return nil if encoded_image.nil?
+    return if encoded_image.nil?
 
     body = {
       contents: [{
@@ -123,7 +123,7 @@ class Api::Camera::Score < ApiAction
     }
 
     headers = HTTP::Headers{
-      "Content-Type"  => "application/json",
+      "Content-Type"   => "application/json",
       "x-goog-api-key" => api_key,
     }
     response = HTTP::Client.post(uri.to_s, headers: headers, body: body.to_json)
@@ -160,14 +160,14 @@ class Api::Camera::Score < ApiAction
     # Only allow HTTPS to prevent SSRF against internal services
     unless parsed.scheme == "https"
       Log.warn { "Rejected non-HTTPS image URL: #{url}" }
-      return nil
+      return
     end
 
     host = parsed.host.to_s.downcase.strip
     # Enforce allowlist — only fetch images from known public hosts
     unless ALLOWED_IMAGE_HOSTS.includes?(host)
       Log.warn { "Rejected image URL from non-allowed host '#{host}': #{url}" }
-      return nil
+      return
     end
 
     # Resolve DNS and block private/loopback/link-local IPs to prevent DNS rebinding
@@ -177,12 +177,12 @@ class Api::Camera::Score < ApiAction
         ip_str = addr.ip_address.to_s
         if private_or_internal_ip?(ip_str)
           Log.warn { "Rejected image URL: host '#{host}' resolves to private/internal IP #{ip_str}" }
-          return nil
+          return
         end
       end
     rescue ex
       Log.error { "DNS resolution failed for image host '#{host}': #{ex.message}" }
-      return nil
+      return
     end
 
     response = HTTP::Client.get(url)
@@ -201,34 +201,29 @@ class Api::Camera::Score < ApiAction
     # Normalize: strip brackets from IPv6
     clean = ip_str.gsub(/[\[\]]/, "").downcase
 
-    # IPv4 private/loopback/link-local ranges
-    return true if clean.starts_with?("127.")
-    return true if clean.starts_with?("10.")
-    return true if clean.starts_with?("192.168.")
-    return true if clean.starts_with?("169.254.")
-    return true if clean == "0.0.0.0"
-    # 172.16.0.0/12
-    if clean.starts_with?("172.")
-      parts = clean.split(".")
-      if parts.size >= 2
-        second = parts[1].to_i rescue 0
-        return true if second >= 16 && second <= 31
-      end
-    end
-
-    # IPv6 loopback and private ranges
-    return true if clean == "::1"
-    return true if clean == "::0" || clean == "::"
-    return true if clean.starts_with?("fc") || clean.starts_with?("fd")   # ULA
-    return true if clean.starts_with?("fe80")                              # link-local
-    return true if clean.starts_with?("fdaa")                              # Fly.io internal
-
     # IPv4-mapped IPv6 (::ffff:A.B.C.D)
     if clean.starts_with?("::ffff:")
-      v4_part = clean.sub("::ffff:", "")
-      return private_or_internal_ip?(v4_part)
+      return private_or_internal_ip?(clean.sub("::ffff:", ""))
+    end
+
+    private_ipv4?(clean) || private_ipv6?(clean)
+  end
+
+  private def private_ipv4?(clean : String) : Bool
+    return true if clean == "0.0.0.0"
+    return true if {"127.", "10.", "192.168.", "169.254."}.any? { |prefix| clean.starts_with?(prefix) }
+
+    # 172.16.0.0/12
+    if clean.starts_with?("172.")
+      second = clean.split(".")[1]?.try(&.to_i?) || 0
+      return second >= 16 && second <= 31
     end
 
     false
+  end
+
+  private def private_ipv6?(clean : String) : Bool
+    return true if clean.in?("::1", "::0", "::")
+    {"fc", "fd", "fe80", "fdaa"}.any? { |prefix| clean.starts_with?(prefix) }
   end
 end

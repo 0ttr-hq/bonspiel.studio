@@ -13,7 +13,7 @@ class User < BaseModel
   end
 
   def full_name : String?
-    return nil unless first_name || last_name
+    return unless first_name || last_name
 
     [first_name, last_name].compact.join(" ")
   end

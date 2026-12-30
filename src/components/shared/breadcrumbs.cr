@@ -1,5 +1,5 @@
 class Shared::Breadcrumbs < BaseComponent
-  def render
+  def render(&)
     div class: "text-sm breadcrumbs" do
       ul do
         li do
