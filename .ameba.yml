@@ -1,3 +1,6 @@
+Excluded:
+  - bin/*
+
 Lint/SpecFilename:
   Excluded:
     - spec/setup/*
