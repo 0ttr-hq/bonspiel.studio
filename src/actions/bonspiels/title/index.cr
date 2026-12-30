@@ -4,7 +4,6 @@ class Bonspiels::Title::Index < BrowserAction
   get "/bonspiels/:bonspiel_id/title" do
     bonspiel = BonspielQuery.find(bonspiel_id)
 
-    return html IndexPage, bonspiel_name: bonspiel.name
-    head 200
+    html IndexPage, bonspiel_name: bonspiel.name
   end
 end

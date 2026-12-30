@@ -36,9 +36,9 @@ class Db::Seed::SampleData < LuckyTask::Task
           owner_id: user.id,
           sheets: 5
         ).tap do |bonspiel|
-          10.times do |n|
+          10.times do |index|
             SaveDraw.create!(
-              start_at: Time.utc + n.minutes * 15,
+              start_at: Time.utc + index.minutes * 15,
               bonspiel_id: bonspiel.id
             )
           end
