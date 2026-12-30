@@ -106,10 +106,10 @@ class Api::Camera::Score < ApiAction
 
     # Determine if image_data is a URL or base64
     encoded_image = if image_data.starts_with?("http")
-      fetch_image_as_base64(image_data)
-    else
-      image_data
-    end
+                      fetch_image_as_base64(image_data)
+                    else
+                      image_data
+                    end
 
     return nil if encoded_image.nil?
 
@@ -123,7 +123,7 @@ class Api::Camera::Score < ApiAction
     }
 
     headers = HTTP::Headers{
-      "Content-Type"  => "application/json",
+      "Content-Type"   => "application/json",
       "x-goog-api-key" => api_key,
     }
     response = HTTP::Client.post(uri.to_s, headers: headers, body: body.to_json)
@@ -219,9 +219,9 @@ class Api::Camera::Score < ApiAction
     # IPv6 loopback and private ranges
     return true if clean == "::1"
     return true if clean == "::0" || clean == "::"
-    return true if clean.starts_with?("fc") || clean.starts_with?("fd")   # ULA
-    return true if clean.starts_with?("fe80")                              # link-local
-    return true if clean.starts_with?("fdaa")                              # Fly.io internal
+    return true if clean.starts_with?("fc") || clean.starts_with?("fd") # ULA
+    return true if clean.starts_with?("fe80")                           # link-local
+    return true if clean.starts_with?("fdaa")                           # Fly.io internal
 
     # IPv4-mapped IPv6 (::ffff:A.B.C.D)
     if clean.starts_with?("::ffff:")
