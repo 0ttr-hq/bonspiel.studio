@@ -1,5 +1,6 @@
 Excluded:
-  - bin/*
+  - lib
+  - bin
 
 Lint/SpecFilename:
   Excluded:
