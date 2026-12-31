@@ -16,9 +16,6 @@ jobs:
         with:
           crystal: latest
 
-      - name: Format
-        run: crystal tool format --check
-
       - name: Set up Crystal cache
         uses: actions/cache@v4
         id: crystal-cache
@@ -35,11 +32,8 @@ jobs:
         if: steps.crystal-cache.outputs.cache-hit != 'true'
         run: shards check || shards install --ignore-crystal-version
 
-      - name: Build ameba
-        run: test -x ./bin/ameba || (mkdir -p bin && crystal build lib/ameba/bin/ameba.cr -o bin/ameba)
-
-      - name: Run ameba linter
-        run: ./bin/ameba
+      - name: Lint
+        run: make lint
 
   RunSpecs:
     runs-on: ubuntu-latest
@@ -108,4 +102,4 @@ jobs:
         run: yarn prod
 
       - name: Run tests
-        run: crystal spec
+        run: make test
